@@ -18,36 +18,97 @@ export function fitWidth(aspect, slot) {
   return Math.min(slot.cw * 0.9, slot.ch * PAGE_RATIO * 0.82 * aspect);
 }
 
-const inside = (p, s) => Math.abs(p.x - s.x) < s.cw / 2 && Math.abs(p.y - s.y) < s.ch / 2;
+// ページの貼り方 mode: 'grid' = 決めた枚数(grid)のマスに1つずつ / 'free' = 好きなだけ、好きな位置と大きさで
+export const isFree = page => page.mode === 'free';
+const near = (a, b) => Math.abs(a - b) < 1e-3;
 
-export function freeSlot(page) {
-  return slots(page.grid).find(s => !page.places.some(p => inside(p, s))) || null;
+// その位置にいちばん近いマスの番号
+export function slotAt(page, x, y) {
+  const d = slots(page.grid).map(s => ((x - s.x) / s.cw) ** 2 + ((y - s.y) / s.ch) ** 2);
+  return d.indexOf(Math.min(...d));
+}
+function put(page, place, slot, aspect) {
+  const s = slots(page.grid)[slot];
+  Object.assign(place, { x: s.x, y: s.y, r: 0, w: fitWidth(aspect, s) });
+}
+function freeSlot(page) {
+  const used = new Set(page.places.map(p => slotAt(page, p.x, p.y)));
+  const i = slots(page.grid).findIndex((_, n) => !used.has(n));
+  return i < 0 ? null : i;
 }
 
-// いまのページの空きに置く。なければ後ろの空き、それもなければ新しいページを足す。置いたページ番号を返す。
-export function autoPlace(album, fromPage, item, makeId) {
-  let i = Math.max(0, fromPage);
-  for (; i < album.pages.length; i++) if (freeSlot(album.pages[i])) break;
-  if (i >= album.pages.length) {
-    i = album.pages.length;
-    const like = album.pages[Math.min(Math.max(0, fromPage), i - 1)];
-    album.pages.push(newPage(makeId, like));
+// 「好きなだけ」のページで、いまある品からなるべく離れた場所を探す
+const ROOM = { cw: 0.36, ch: 0.26 };
+function openSpot(page) {
+  let best = null, far = -1;
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) {
+    const x = 0.2 + c * 0.15, y = 0.15 + r * 0.7 / 6;
+    const d = Math.min(9, ...page.places.map(p => Math.hypot(p.x - x, (p.y - y) * PAGE_RATIO)));
+    if (d > far + 1e-9) { far = d; best = { x, y }; }
   }
-  const s = freeSlot(album.pages[i]);
-  album.pages[i].places.push({ id: makeId(), item: item.id, x: s.x, y: s.y, w: fitWidth(item.aspect, s), r: 0, b: true });
+  return best;
+}
+
+// いまのページに置く。枚数を決めたページがいっぱいなら、後ろにある枚数を決めたページの空き、それもなければ新しいページに置く。
+// 置いたページ番号を返す。
+export function autoPlace(album, fromPage, item, makeId) {
+  const at = Math.max(0, fromPage), here = album.pages[at], place = { id: makeId(), item: item.id, r: 0, b: true };
+  if (here && isFree(here)) {
+    here.places.push(Object.assign(place, openSpot(here), { w: fitWidth(item.aspect, ROOM) }));
+    return at;
+  }
+  let i = at;
+  for (; i < album.pages.length; i++) if (!isFree(album.pages[i]) && freeSlot(album.pages[i]) !== null) break;
+  if (i >= album.pages.length) { i = album.pages.length; album.pages.push(newPage(makeId, here)); }
+  const page = album.pages[i];
+  put(page, place, freeSlot(page), item.aspect); page.places.push(place);
   return i;
 }
 
 export function newPage(makeId, like) {
-  return { id: makeId(), paper: like?.paper || 'sumi', grid: like?.grid || 4, places: [] };
+  return { id: makeId(), paper: like?.paper || 'sumi', mode: like?.mode || 'grid', grid: like?.grid || 4, places: [] };
 }
 
-// 置いてあるものを、選んだ分割数のマスに順番どおり並べ直す。入りきらない分は後ろに続くマスへ重ねず、枠を増やす。
-export function tidy(page, grid, aspectOf) {
-  page.grid = [1, 2, 4, 6, 9].find(n => n >= grid && n >= page.places.length) || 9;
-  const ss = slots(page.grid);
-  page.places.forEach((p, i) => {
-    const s = ss[i % ss.length];
-    Object.assign(p, { x: s.x, y: s.y, r: 0, w: fitWidth(aspectOf(p.item), s) });
+// 枚数を決めたページで、品を別のマスへ動かす。そこに品があれば入れ替える。
+export function swapTo(page, id, slot, aspectOf) {
+  const p = page.places.find(x => x.id === id), from = slotAt(page, p.x, p.y);
+  const other = page.places.find(x => x !== p && slotAt(page, x.x, x.y) === slot);
+  put(page, p, slot, aspectOf(p.item));
+  if (other) put(page, other, from, aspectOf(other.item));
+}
+
+export function setFree(page) { page.mode = 'free'; }
+
+// 決めた枚数の貼り方にする。入りきらない品は消さず、すぐ後ろに同じ設定のページを足して順番どおり移す。足したページ数を返す。
+export function setGrid(album, at, n, aspectOf, makeId) {
+  const page = album.pages[at], rows = GRIDS[isFree(page) ? n : page.grid][1];
+  const row = p => Math.min(rows - 1, Math.floor(p.y * rows));
+  const all = [...page.places].sort((a, b) => row(a) - row(b) || a.x - b.x);
+  page.mode = 'grid'; page.grid = n;
+  let added = 0;
+  for (let i = 0; i === 0 || i < all.length; i += n) {
+    let pg = page;
+    if (i) { pg = newPage(makeId, page); album.pages.splice(at + ++added, 0, pg); }
+    pg.places = all.slice(i, i + n);
+    pg.places.forEach((p, k) => put(pg, p, k, aspectOf(p.item)));
+  }
+  return added;
+}
+
+// 切り抜きを直して縦横比が変わったとき、マスに合わせ直す
+export function refit(page, id, aspect) {
+  if (!isFree(page)) for (const p of page.places) if (p.item === id) put(page, p, slotAt(page, p.x, p.y), aspect);
+}
+
+// 貼り方の設定がなかった頃のページに設定をつける。マスにぴったり並んでいれば枚数を決めたページ、
+// 動かしたり大きさを変えたりしてあれば「好きなだけ」とみなす。位置や大きさは変えない。
+export function upgrade(page, aspectOf) {
+  if (page.mode) return;
+  if (!GRIDS[page.grid]) page.grid = 4;
+  const ss = slots(page.grid), used = new Set();
+  const tidy = page.places.every(p => {
+    const n = slotAt(page, p.x, p.y), s = ss[n], ok = !used.has(n) && near(p.x, s.x) && near(p.y, s.y) && near(p.r, 0) && near(p.w, fitWidth(aspectOf(p.item), s));
+    used.add(n); return ok;
   });
+  page.mode = tidy ? 'grid' : 'free';
 }
