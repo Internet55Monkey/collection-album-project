@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>コレクションアルバム</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#dce3e6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="アルバム">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" class="view">
+  <header class="top"><h1 id="homeTitle">本棚</h1><button id="menuBtn" class="quiet">控えと容量</button></header>
+  <div id="notice"></div>
+  <div id="shelf" class="shelf"></div>
+  <div id="list" class="list" hidden></div>
+  <nav class="tabs">
+    <button id="tabShelf" aria-pressed="true">本棚</button>
+    <button id="tabList" aria-pressed="false">全部の品</button>
+  </nav>
+</main>
+
+<main id="album" class="view" hidden>
+  <header class="top"><button id="albumBack" class="quiet">本棚</button><h2 id="albumTitle"></h2><button id="albumEdit" class="quiet">編集</button></header>
+  <div id="stage" class="stage"></div>
+  <footer id="viewBar" class="bar">
+    <button id="prevPage" aria-label="前のページ">‹</button>
+    <label class="scrub"><input id="scrub" type="range" min="1" value="1" aria-label="ページ"><span id="pageNo"></span></label>
+    <button id="nextPage" aria-label="次のページ">›</button>
+    <button id="albumAdd" class="main">写真を追加</button>
+  </footer>
+  <footer id="editBar" class="bar edit" hidden></footer>
+</main>
+
+<main id="cut" class="view dark" hidden>
+  <header class="top"><button id="cutCancel" class="quiet">やめる</button><h2 id="cutTitle">切り抜き</h2><button id="cutUndo" class="quiet" disabled>ひとつ戻る</button></header>
+  <div id="cutStage" class="cutstage"><canvas id="cutCanvas"></canvas><p id="cutBusy" role="status"></p></div>
+  <footer class="cutbar">
+    <div class="seg" role="group" aria-label="切り抜き方"><button id="modeCut" aria-pressed="true">切り抜く</button><button id="modeFull" aria-pressed="false">写真のまま</button></div>
+    <div id="brushRow" class="brushrow">
+      <div class="seg" role="group" aria-label="指でなぞると"><button id="brErase" aria-pressed="true">消す</button><button id="brRestore" aria-pressed="false">戻す</button></div>
+      <label>太さ<input id="brSize" type="range" min="8" max="90" value="34"></label>
+    </div>
+    <input id="cutName" type="text" maxlength="60" placeholder="名前(なくてもいい)" aria-label="名前" autocomplete="off">
+    <div class="row"><button id="cutSkip" class="quiet">とばす</button><button id="cutAll" class="quiet">残りも自動で保存</button><button id="cutSave" class="main">保存</button></div>
+  </footer>
+</main>
+
+<main id="detail" class="view dark" hidden>
+  <header class="top"><button id="detailBack" class="quiet">閉じる</button><span id="detailNo"></span><button id="detailMore" class="quiet">直す</button></header>
+  <div id="detailStage" class="detailstage"></div>
+  <footer class="detailtext"><h2 id="detailName"></h2><p id="detailMemo"></p></footer>
+</main>
+
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="restoreFile" type="file" accept=".zip,application/zip" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
