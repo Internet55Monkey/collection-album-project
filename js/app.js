@@ -1,4 +1,4 @@
-import { $, h, show, sheet, confirmSheet, toast, fail } from './ui.js';
+import { $, h, phrases, show, sheet, confirmSheet, toast, fail } from './ui.js';
 import { S, load, thumb, makeAlbum, saveAlbums, addItem, placedIds } from './state.js';
 import { openAlbum, openDetail, albumForm, pieceButton, CLOTHS } from './album.js';
 import { cutPhotos } from './cut.js';
@@ -29,14 +29,14 @@ function drawHome() {
 function book(a) {
   const ids = a.pages.flatMap(p => p.places.map(x => x.item)), cover = a.cover || ids[0];
   return h('button', { className: 'book', onclick: () => openAlbum(a) },
-    h('span', { className: 'cloth', style: { '--c': a.cloth } }, cover && S.items.has(cover) ? h('img', { src: thumb(cover), alt: '' }) : null, h('span', { className: 'plate' }, a.title)),
+    h('span', { className: a.pages[0].wide ? 'cloth wide' : 'cloth', style: { '--c': a.cloth } }, cover && S.items.has(cover) ? h('img', { src: thumb(cover), alt: '' }) : null, h('span', { className: 'plate' }, h('span', {}, phrases(a.title)))),
     h('span', { className: 'count' }, `${ids.length}点・${a.pages.length}ページ`));
 }
 async function newAlbum() {
   try {
     const v = await albumForm('新しいアルバム', { title: '', cloth: CLOTHS[S.albums.length % CLOTHS.length], names: false }, false);
     if (!v) return;
-    const a = makeAlbum(v.title, v.cloth); S.albums.push(a);
+    const a = makeAlbum(v.title, v.cloth, v.wide); S.albums.push(a);
     try { await saveAlbums(); } catch (e) { S.albums.pop(); throw e; }
     openAlbum(a);
   } catch (e) { fail(e); }

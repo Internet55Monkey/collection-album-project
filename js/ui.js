@@ -11,6 +11,16 @@ export function h(tag, props = {}, ...kids) {
   return e;
 }
 export function show(id) { for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== id; }
+// 日本語を言葉の切れ目で改行できるようにする(「ミニチュ/ア」のような改行を防ぐ)
+const seg = globalThis.Intl?.Segmenter && new Intl.Segmenter('ja', { granularity: 'word' });
+export function phrases(text) {
+  const out = [];
+  for (const { segment: s } of seg ? seg.segment(text) : [{ segment: text }]) {
+    // 「の」「を」などの短いひらがなと記号は、前の言葉につける
+    if (out.length && /^([\u3040-\u309f]{1,2}|[\p{P}\p{S}ー]+)$/u.test(s)) out[out.length - 1] += s; else out.push(s);
+  }
+  return out.flatMap((s, i) => i ? [document.createElement('wbr'), s] : [s]);
+}
 let tt;
 export function toast(msg, ms = 2600) {
   const t = $('toast'); t.textContent = msg; t.classList.add('on');

@@ -1,7 +1,7 @@
 // 電波がなくても開けるように、アプリ本体をiPhoneの中に置いておく係。中身を変えたら SHELL の番号を上げる。
-const SHELL = 'shell-3', HEAVY = 'heavy-1'; // HEAVY は大きくてめったに変わらない切り抜き用の部品
+const SHELL = 'shell-4', HEAVY = 'heavy-1'; // HEAVY は大きくてめったに変わらない切り抜き用の部品
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
-  'js/app.js', 'js/album.js', 'js/cut.js', 'js/backup.js', 'js/state.js', 'js/ui.js', 'js/db.js', 'js/image.js', 'js/layout.js', 'js/zip.js', 'js/segment.worker.js', 'js/effects.js', 'js/effect.worker.js'];
+  'js/app.js', 'js/album.js', 'js/cut.js', 'js/backup.js', 'js/state.js', 'js/ui.js', 'js/db.js', 'js/image.js', 'js/layout.js', 'js/designs.js', 'js/zip.js', 'js/segment.worker.js', 'js/effects.js', 'js/effect.worker.js'];
 const isHeavy = u => /\/(vendor|models)\//.test(u.pathname);
 
 self.addEventListener('install', e => e.waitUntil(
