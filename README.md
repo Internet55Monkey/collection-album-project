@@ -21,6 +21,7 @@
 | `js/state.js`, `js/db.js` | iPhone内への保存(IndexedDB) |
 | `js/backup.js`, `js/zip.js` | 控えの書き出しと復元 |
 | `js/layout.js` | ページ上の配置の計算 |
+| `js/designs.js` | ページのデザイン、紙の色、文字の色の一覧。デザインはここと `style.css` に足す |
 | `sw.js` | 電波がなくても開けるようにする |
 
 **`sw.js` 以外を直したときも、必ず `sw.js` の `SHELL` の番号を上げる。** 上げないと、iPhoneに前の版が残り続ける。

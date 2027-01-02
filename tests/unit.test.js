@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { applyEffect, EFFECTS } from '../js/effects.js';
 import { ZipWriter, ZipReader } from '../js/zip.js';
-import { autoPlace, newPage, slots, setGrid, setFree, swapTo, moveTo, slotAt, upgrade, fitWidth } from '../js/layout.js';
+import { autoPlace, newPage, slots, setGrid, setFree, swapTo, moveTo, slotAt, ratioOf, setDesign, moveNote, upgrade, fitWidth } from '../js/layout.js';
 
 let n = 0; const id = () => 'i' + n++;
 const album = () => ({ pages: [newPage(id)] });
@@ -30,7 +30,7 @@ const one = () => 1;
 const items = a => a.pages.map(p => p.places.map(x => x.item));
 const filled = n => { const a = album(); for (let i = 0; i < n; i++) autoPlace(a, 0, { id: 'p' + i, aspect: 1 }, id); return a; };
 test('配置: どんな縦横比でもマスからはみ出さない', () => {
-  for (const g of [1, 2, 4, 6, 9]) for (const asp of [.2, 1, 5]) { const s = slots(g)[0], w = fitWidth(asp, s); assert.ok(w <= s.cw && w / asp / 1.5 <= s.ch); }
+  for (const g of [1, 2, 4, 6, 9]) for (const asp of [.2, 1, 5]) { for (const wide of [false, true]) for (const design of ['plain', 'ring']) { const pg = { grid: g, wide, design }, c = slots(pg)[0], w = fitWidth(asp, c, ratioOf(pg)); assert.ok(w <= c.cw && w / asp / ratioOf(pg) <= c.ch); } }
 });
 test('枚数を減らすと、あふれた品はすぐ後ろのページに順番どおり移る', () => {
   const a = filled(5); // 4 + 1
@@ -56,7 +56,7 @@ test('入れ替え: 品がある所へは交換、空いた所へは移動', () 
   swapTo(p, p.places[0].id, 3, one); assert.deepEqual([at(0), at(1), at(2)], [3, 1, 0]);
 });
 test('ページまたぎ: 空いた所へは移り、品がある所では入れ替わり、数は減らない', () => {
-  const a = filled(5), [p, q] = a.pages, s = slots(4);
+  const a = filled(5), [p, q] = a.pages, s = slots(p);
   moveTo(a, 0, p.places[0].id, 1, s[0].x, s[0].y, one); // p0 と p4 が入れ替わる
   assert.deepEqual(items(a), [['p1', 'p2', 'p3', 'p4'], ['p0']]); assert.equal(slotAt(p, p.places[3].x, p.places[3].y), 0);
   moveTo(a, 0, p.places[0].id, 1, s[3].x, s[3].y, one);
@@ -65,6 +65,23 @@ test('ページまたぎ: 空いた所へは移り、品がある所では入れ
   assert.deepEqual([q.places[2].item, q.places[2].x, q.places[2].y], ['p2', .9, .1]);
   const old = { ...q.places[2] }; moveTo(a, 1, old.id, 0, s[0].x, s[0].y, one); // 自由なページから、品のあるマスへ
   assert.equal(items(a).flat().length, 5); const back = q.places.find(x => x.item === 'p4'); assert.deepEqual([back.x, back.y], [.9, .1]);
+});
+test('前の版のアルバムのマスの位置は変わらない', () => {
+  assert.deepEqual(slots({ grid: 4 }).map(s => [+s.x.toFixed(4), +s.y.toFixed(4)]), [[.28, .275], [.72, .275], [.28, .725], [.72, .725]]);
+});
+test('横長: マスが横に並び、足したページも横長になる', () => {
+  const a = { pages: [newPage(id, { wide: true })] }; for (let i = 0; i < 5; i++) autoPlace(a, 0, { id: 'p' + i, aspect: 1 }, id);
+  setGrid(a, 0, 2, one, id); assert.ok(a.pages.every(p => p.wide)); const [x, y] = a.pages[0].places; assert.ok(x.x < y.x && x.y === y.y);
+});
+test('デザインを変えても、品の順番とマスは同じ / 自由な配置は動かない', () => {
+  const a = filled(3), p = a.pages[0]; swapTo(p, p.places[0].id, 3, one); const at = () => p.places.map(q => slotAt(p, q.x, q.y)), b = at();
+  setDesign(p, 'ring', one); assert.deepEqual(at(), b); assert.ok(Math.min(...p.places.map(q => q.x - q.w / 2)) >= .13);
+  setFree(p); const f = structuredClone(p.places); setDesign(p, 'plain', one); assert.deepEqual(p.places, f);
+});
+test('余白の文字: ページをまたいで動かせ、枚数を変えても残る', () => {
+  const a = filled(5); a.pages[0].notes.push({ id: 'n', t: '夏', x: .5, y: .9 });
+  setGrid(a, 0, 1, one, id); assert.equal(a.pages[0].notes.length, 1);
+  moveNote(a, 0, 'n', 1, .2, .3); assert.deepEqual([a.pages[0].notes.length, a.pages[1].notes[0].x], [0, .2]);
 });
 test('加工: 大きさが変わらず、切り抜きの外の色が混ざらない', () => {
   const w = 60, h = 40, px = new Uint8ClampedArray(w * h * 4), al = new Uint8Array(w * h);

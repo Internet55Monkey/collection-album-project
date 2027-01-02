@@ -54,7 +54,7 @@ export async function deleteItem(id) {
   S.items.delete(id); dropThumb(id);
   albums.forEach((a, i) => Object.assign(S.albums[i], a));
 }
-export function makeAlbum(title, cloth) {
-  return { id: uid(), title, cloth, cover: null, names: false, last: 0, pages: [newPage(uid)] };
+export function makeAlbum(title, cloth, wide) {
+  return { id: uid(), title, cloth, cover: null, names: false, last: 0, spread: false, pages: [newPage(uid, { wide })] };
 }
 export const placedIds = () => new Set(S.albums.flatMap(a => a.pages.flatMap(p => p.places.map(x => x.item))));

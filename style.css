@@ -30,9 +30,13 @@ h1,h2,h3{font-family:var(--round);margin:0;line-height:1.3}
   background-image:linear-gradient(90deg,#0005 0 2px,#fff3 3px 4px,#0000 9px,#0003 12px,#0000 16px),repeating-linear-gradient(0deg,#ffffff0d 0 1px,#0000 1px 3px),repeating-linear-gradient(90deg,#0000000d 0 1px,#0000 1px 3px);
   box-shadow:0 1px 0 #fff6 inset,3px 0 0 -1px #f3f1e9,4px 1px 0 -1px #c9c9c0,0 10px 16px -8px #0007}
 .cloth img{position:absolute;left:18%;top:10%;width:70%;height:54%;object-fit:contain;filter:drop-shadow(0 3px 3px #0006)}
-.plate{position:absolute;left:18%;right:8%;bottom:9%;padding:7px 8px;background:#f7f6ef;color:#23292c;border-radius:2px;outline:1px solid #23292c55;outline-offset:-4px;text-align:center;font:600 13px/1.35 var(--round);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.plate{position:absolute;left:18%;right:8%;bottom:9%;padding:7px 8px;background:#f7f6ef;color:#23292c;border-radius:2px;outline:1px solid #23292c55;outline-offset:-4px;text-align:center;font:600 13px/1.35 var(--round)}
+.plate span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .count{display:block;margin-top:8px;font-size:13px;color:var(--sub)}
 .newbook,.plate{word-break:keep-all;text-wrap:balance}
+.cloth.wide{aspect-ratio:3/2}.cloth.wide img{top:6%;height:52%}.cloth.wide .plate{bottom:7%;padding:4px 8px}
+.shelf{grid-auto-rows:max-content}
+.book{align-self:end;display:flex;flex-direction:column}.book .cloth{width:100%;flex:none}
 .newbook{aspect-ratio:2/3;border:2px dashed #8fa1a9;background:none;border-radius:4px 9px 9px 4px;color:var(--sub)}
 .list{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 10px}
 .list .lead{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:14px;color:var(--sub)}
@@ -46,7 +50,7 @@ h1,h2,h3{font-family:var(--round);margin:0;line-height:1.3}
 
 /* アルバム */
 .stage{flex:1;position:relative;min-height:0;perspective:1500px;touch-action:none;z-index:1;-webkit-user-select:none;user-select:none}
-.page{position:absolute;left:50%;top:50%;width:var(--pw);height:var(--ph);margin:calc(var(--ph)/-2) 0 0 calc(var(--pw)/-2);transform-origin:0 50%;
+.page{position:absolute;left:50%;top:50%;width:var(--pw);height:var(--ph);margin:calc(var(--ph)/-2 + var(--oy,0px)) 0 0 calc(var(--pw)/-2 + var(--ox,0px));transform-origin:0 50%;
   -webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:3px 8px 8px 3px;background-color:var(--paper);color:var(--on);box-shadow:0 8px 20px -10px #0009;container-type:size;overflow:hidden;will-change:transform}
 .page::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#0004,#0001 4%,#0000 9%),#000;background-blend-mode:normal;background-color:rgb(0 0 0/var(--shade,0))}
 .page[data-paper=sumi]{--paper:#262c30;--on:#edf0ee}
@@ -56,9 +60,22 @@ h1,h2,h3{font-family:var(--round);margin:0;line-height:1.3}
 .page[data-paper=wakakusa]{--paper:#b5cba0;--on:#24301d}
 .page[data-paper=momo]{--paper:#ecc6c8;--on:#3d2226}
 .page[data-paper=kraft]{--paper:#b9966b;--on:#2d2011}
+/* リングノート: 綴じる側に穴とリング、全体に罫線 */
+.page[data-design]:not([data-design=plain])::before{content:"";position:absolute;inset:0;pointer-events:none}
+.page[data-bind=right]::before,.page[data-bind=right]::after{transform:scaleX(-1)}
+.page[data-design=ring]{--u:calc(var(--ph)/23);border-radius:10px}
+.page[data-design=ring]::before{background:
+  linear-gradient(#0000 34%,#70797e 34% 39%,#e6eaec 39% 43%,#70797e 43% 46%,#0000 46% 54%,#70797e 54% 57%,#e6eaec 57% 61%,#70797e 61% 66%,#0000 66%) 0 0/calc(var(--u)*.95) var(--u) repeat-y,
+  radial-gradient(circle at 50% 50%,#4b555b 0 32%,#0003 34% 38%,#0000 40%) calc(var(--u)*.55) 0/var(--u) var(--u) repeat-y,
+  linear-gradient(#0000 calc(100% - 1px),color-mix(in srgb,var(--on) 17%,#0000) 0) 0 0/100% var(--u)}
+.page[data-design=ring]::after{background:#000;background:rgb(0 0 0/var(--shade,0))}
+.note{position:absolute;width:max-content;max-width:88cqw;transform:translate(-50%,-50%) rotate(var(--r));color:var(--ink);font-family:var(--round);font-weight:600;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}
+.note.label{background:#fdfdf8;color:color-mix(in srgb,var(--ink) 100%,#000 0%);padding:.25em .7em;box-shadow:0 1px 3px #0005;--on:#23292c}
+.editing .note{cursor:move;padding:.35em .5em}
+.note.sel{outline:2px solid #4fb0e8;outline-offset:2px}
 .place{position:absolute;transform:translate(-50%,-50%) rotate(var(--r));cursor:pointer}
 .place canvas,.place img{display:block;width:100%;height:100%;filter:drop-shadow(0 1.2cqw 1cqw #0006)}
-.place .cap{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;max-width:42cqw;text-align:center;font:500 max(10px,3.1cqw)/1.25 var(--round);padding-top:.4cqw;overflow-wrap:anywhere}
+.place .cap{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;max-width:42cqw;text-align:center;font:500 max(10px,3.1cqw)/1.25 var(--round);padding-top:.4cqw;overflow-wrap:anywhere;word-break:keep-all}
 .place.sel::before{content:"";position:absolute;inset:-4px;border:2px solid #4fb0e8;border-radius:4px}
 .grip{position:absolute;right:-20px;bottom:-20px;width:40px;height:40px;display:grid;place-items:center}
 .grip::after{content:"";width:20px;height:20px;border-radius:50%;background:#4fb0e8;border:3px solid #fff;box-shadow:0 1px 4px #0008}
@@ -72,7 +89,6 @@ h1,h2,h3{font-family:var(--round);margin:0;line-height:1.3}
 @keyframes edge{from{opacity:.15}}
 .emptypage{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:12%;font-size:15px;opacity:.75}
 .bar{flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px 10px;min-height:66px}
-#prevPage,#nextPage{width:44px;padding:0;font-size:24px;line-height:1;flex:none}
 .scrub{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--ink)}
 .dark input[type=range]{accent-color:#9fc6d8}
@@ -113,8 +129,27 @@ dialog label{font-size:14px;color:var(--sub);display:block}
 .swatches button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
 .choice{display:flex;gap:8px}.choice button{flex:1}.choice button[aria-pressed=true]{background:var(--ink);color:#fff}
 .pickone{text-align:left;padding:10px 14px;font-size:14px}.pickone b{display:block;font-size:16px}.pickone[aria-pressed=true]{background:var(--ink);color:#fff}
+.choice .shape{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;min-height:84px;justify-content:center}.shape i{width:26px;height:39px;border:2px solid;border-left-width:6px;border-radius:2px 4px 4px 2px}.shape i.wide{width:45px;height:30px}
+.swatches .autoink{font-size:12px}
 dialog .hint{font-size:13px;color:var(--sub)}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 #toast{position:fixed;left:50%;bottom:calc(96px + var(--b));transform:translateX(-50%);max-width:88%;width:max-content;padding:10px 16px;border-radius:10px;background:#10171bef;color:#fff;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
+/* 眺めている間は写真が主役。ボタンは控えめに、余白を押すと消える */
+#album:not(.editing) .top button,#album:not(.editing) .top h2,#viewBar button{color:var(--sub);font-size:14px;font-weight:400}
+#viewBar input[type=range]{accent-color:#7d929b}
+#album .top,#album .bar{transition:opacity .25s}
+#album.bare .top,#album.bare .bar{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+#album.editing .top h2{text-align:left}
+/* iPhoneを横向きにしたとき: 上下のボタンを左右へ寄せて、ページを大きく見せる */
+@media (orientation:landscape) and (max-height:520px){
+  .view{padding:var(--t) env(safe-area-inset-right) var(--b) env(safe-area-inset-left)}
+  #album{flex-direction:row}
+  #album .top{flex-direction:column;width:76px;padding:10px 2px;gap:4px}
+  #album .top{justify-content:space-between}#album .top h2{display:none}
+  #album .bar{flex-direction:column;width:84px;padding:10px 2px;justify-content:space-between}
+  #album .bar button{padding:0 4px;font-size:13px}
+  .scrub{flex:none;width:100%}.scrub input{display:none}
+  .bar.edit{overflow:hidden auto;justify-content:flex-start!important}.bar.edit button{flex:none;width:100%}
+}
 @media (prefers-reduced-motion:reduce){.detailstage canvas{animation:none}#toast{transition:none}}
