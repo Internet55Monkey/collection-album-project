@@ -106,6 +106,7 @@ $('restoreFile').onchange = async e => {
 async function prepareOffline() {
   if (!('serviceWorker' in navigator)) { offline = 'このブラウザではできない'; return; }
   try {
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => toast('アプリが新しくなった。一度閉じて開き直すと切り替わる', 6000), { once: true });
     await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
     for (const f of ['vendor/ort/ort.wasm.min.mjs', 'vendor/ort/ort-wasm-simd-threaded.mjs', 'vendor/ort/ort-wasm-simd-threaded.wasm', 'models/u2netp.onnx']) {

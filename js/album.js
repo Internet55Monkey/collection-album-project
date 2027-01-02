@@ -1,6 +1,6 @@
 import { $, h, show, sheet, confirmSheet, toast, fail } from './ui.js';
-import { S, uid, thumb, saveAlbums, addItem, editItem, deleteItem, recut, placedIds } from './state.js';
-import { PAGE_RATIO, autoPlace, newPage, tidy } from './layout.js';
+import { S, uid, thumb, saveAlbums, addItem, aspectOf, editItem, deleteItem, recut, placedIds } from './state.js';
+import { PAGE_RATIO, GRIDS, autoPlace, newPage, isFree, slots, slotAt, swapTo, setFree, setGrid } from './layout.js';
 import { compose, sticker, free } from './image.js';
 import { cutPhotos, cutAgain } from './cut.js';
 import { getImage } from './db.js';
@@ -35,7 +35,8 @@ function settle() {
 }
 function makePage(i) {
   const p = A.pages[i], e = h('div', { className: 'page', 'data-paper': p.paper });
-  if (!p.places.length) e.append(h('div', { className: 'emptypage' }, '「写真を追加」で、ここに並んでいく'));
+  if (editing && !isFree(p)) e.append(...slots(p.grid).map(s => h('div', { className: 'slot', style: { left: (s.x - s.cw / 2) * 100 + '%', top: (s.y - s.ch / 2) * 100 + '%', width: s.cw * 100 + '%', height: s.ch * 100 + '%' } })));
+  else if (!p.places.length) e.append(h('div', { className: 'emptypage' }, '「写真を追加」で、ここに並んでいく'));
   for (const pl of p.places) if (S.items.has(pl.item)) e.append(makePlace(pl));
   return e;
 }
@@ -106,19 +107,22 @@ stage.addEventListener('pointerdown', e => {
   stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const id = e.target.closest('.place')?.dataset.id;
   if (!editing) { if (pts.size === 1) drag = { kind: 'flip', x: e.clientX, y: e.clientY, t: e.timeStamp, id, dir: 0 }; return; }
-  if (pts.size === 2 && sel) { drag = { kind: 'pinch', s: two(), o: { ...place(sel) } }; return; }
+  if (pts.size === 2 && sel && isFree(A.pages[at])) {
+    if (drag?.kind === 'pinch') return;
+    drag = { kind: 'pinch', s: two(), o: { ...place(sel) } }; return; }
   if (pts.size > 1) return;
   if (e.target.closest('.grip')) {
     const r = elOf(sel).getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     drag = { kind: 'grip', cx, cy, d: Math.hypot(e.clientX - cx, e.clientY - cy) || 1, a: Math.atan2(e.clientY - cy, e.clientX - cx), o: { ...place(sel) } }; return;
   }
   select(id || null);
-  drag = id ? { kind: 'move', x: e.clientX, y: e.clientY, o: { ...place(id) } } : null;
+  drag = id ? { kind: isFree(A.pages[at]) ? 'move' : 'swap', pid: e.pointerId, x: e.clientX, y: e.clientY, o: { ...place(id) } } : null;
 });
 stage.addEventListener('pointermove', e => {
   if (!pts.has(e.pointerId)) return;
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (!drag) return;
+  if (drag.pid !== undefined && drag.pid !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y, W = size();
   if (drag.kind === 'flip') {
     if (!drag.dir) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return; drag.dir = dx < 0 ? 1 : -1; }
@@ -129,7 +133,14 @@ stage.addEventListener('pointermove', e => {
     return;
   }
   const p = place(sel); if (!p) return;
+  if (!drag.moved && drag.kind !== 'pinch' && drag.kind !== 'grip' && Math.hypot(dx, dy) < 6) return; // 押しただけなら動かさない
   drag.moved = true;
+  if (drag.kind === 'swap') {
+    const x = clamp(drag.o.x + dx / W, 0, 1), y = clamp(drag.o.y + dy / (W * PAGE_RATIO), 0, 1), el = elOf(sel);
+    pos(el, { ...drag.o, x, y }); el.classList.add('held'); drag.to = slotAt(A.pages[at], x, y);
+    els.get(at).querySelectorAll('.slot').forEach((s, i) => s.classList.toggle('into', i === drag.to));
+    return;
+  }
   const turn = (a, scale) => { let r = drag.o.r + a * 180 / Math.PI; r = ((r + 180) % 360 + 360) % 360 - 180; if (Math.abs(r) < 3) r = 0; p.r = r; p.w = clamp(drag.o.w * scale, .08, 1.6); };
   if (drag.kind === 'move') { p.x = clamp(drag.o.x + dx / W, 0, 1); p.y = clamp(drag.o.y + dy / (W * PAGE_RATIO), 0, 1); }
   else if (drag.kind === 'grip') turn(Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d);
@@ -146,9 +157,15 @@ function end(e) {
     const fast = Math.abs(e.clientX - d.x) / Math.max(1, e.timeStamp - d.t) > .35 && d.amt > .06;
     return finish(d.dir, e.type === 'pointerup' && (d.amt > .33 || fast));
   }
-  if (d.moved) { saveAlbums().catch(fail); if (d.kind !== 'move') { const id = sel, el = elOf(id); sharp(el, place(id), el.querySelector('canvas,img')); } }
+  if (d.kind === 'swap') {
+    if (!d.moved) return;
+    if (e.type === 'pointerup') { swapTo(A.pages[at], sel, d.to, aspectOf); saveAlbums().catch(fail); }
+    return redrawPage();
+  }
+  if (d.moved) { saveAlbums().catch(fail); if (d.kind !== 'move') resharp(); }
 }
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+function resharp() { const el = elOf(sel); sharp(el, place(sel), el.querySelector('canvas,img')); }
 function tap(id) { if (editing) return select(id); const list = A.pages.flatMap(p => p.places.map(x => x.item)); openDetail(place(id).item, list, back); }
 function back() { if (!S.albums.includes(A)) return goHome(); at = Math.min(at, A.pages.length - 1); show('album'); rebuild(); if (editing) mark(); }
 
@@ -163,18 +180,19 @@ $('albumBack').onclick = () => { if (!busy) goHome(); };
 function select(id) { sel = id; mark(); editBar(); }
 function mark() {
   stage.querySelectorAll('.sel').forEach(e => { e.classList.remove('sel'); e.querySelector('.grip')?.remove(); });
-  const e = sel && elOf(sel); if (e) { e.classList.add('sel'); e.append(h('div', { className: 'grip' })); }
+  const e = sel && elOf(sel); if (e) { e.classList.add('sel'); if (isFree(A.pages[at])) e.append(h('div', { className: 'grip' })); }
 }
 const commit = async (i = at) => { await saveAlbums(); redrawPage(i); };
 const B = (t, f, cls = '') => h('button', { className: cls, onclick: () => Promise.resolve(f()).catch(fail) }, t);
 function editBar() {
   const pg = () => A.pages[at];
   $('editBar').replaceChildren(...(sel ? [
-    B('前に出す', () => { const p = place(sel), a = pg().places; a.splice(a.indexOf(p), 1); a.push(p); return commit(); }),
+    ...(isFree(pg()) ? [B('小さく', () => resize(1 / 1.15)), B('大きく', () => resize(1.15))] : []),
+    isFree(pg()) && B('前に出す', () => { const p = place(sel), a = pg().places; a.splice(a.indexOf(p), 1); a.push(p); return commit(); }),
     B(place(sel).b ? 'フチなし' : '白フチ', async () => { const p = place(sel); p.b = !p.b; await commit(); editBar(); }),
-    B('ページから外す', () => { pg().places = pg().places.filter(p => p.id !== sel); select(null); toast('「全部の品」には残っている'); return commit(); }, 'danger'),
-  ] : [
-    B('品を置く', pickPieces), B('整列', tidySheet), B('紙', paperSheet), B('ページ', pageSheet), B('アルバム', albumSheet),
+    B('外す', () => { pg().places = pg().places.filter(p => p.id !== sel); select(null); toast('「全部の品」には残っている'); return commit(); }, 'danger'),
+  ].filter(Boolean) : [
+    B('品を置く', pickPieces), B('貼り方', countSheet), B('紙', paperSheet), B('ページ', pageSheet), B('アルバム', albumSheet),
   ]));
 }
 async function pickPieces() {
@@ -184,12 +202,19 @@ async function pickPieces() {
   const go = autoPlace(A, at, S.items.get(id), uid); await saveAlbums();
   if (go !== at) toast('いっぱいだったので、次の空きに置いた'); at = go; rebuild();
 }
-async function tidySheet() {
-  const n = await sheet('1ページに並べる数', close => [h('div', { className: 'choice' }, [1, 2, 4, 6, 9].map(n => h('button', { 'aria-pressed': A.pages[at].grid === n, onclick: () => close(n) }, String(n)))), h('p', {}, '押すと、いまのページの品をきれいに並べ直す。')]);
-  if (!n) return;
-  tidy(A.pages[at], n, id => S.items.get(id).aspect);
-  if (A.pages[at].grid !== n) toast(`入りきらないので${A.pages[at].grid}個の並びにした`);
-  return commit();
+function resize(k) { const p = place(sel); p.w = clamp(p.w * k, .08, 1.6); pos(elOf(sel), p); resharp(); return saveAlbums(); }
+async function countSheet() {
+  const p = A.pages[at], free = isFree(p), n = p.places.length;
+  const v = await sheet('このページの貼り方', close => [
+    h('button', { className: 'pickone', 'aria-pressed': free, onclick: () => close('free') }, h('b', {}, '好きなだけ貼る'), '何枚でも、好きな位置と大きさで置ける'),
+    h('p', {}, '枚数を決めて並べる(ドラッグで入れ替え)'),
+    h('div', { className: 'choice' }, Object.keys(GRIDS).map(Number).map(k => h('button', { 'aria-pressed': !free && p.grid === k, onclick: () => close(k) }, `${k}枚`))),
+    n > 1 && h('p', { className: 'hint' }, `いま${n}枚。入りきらない分は、すぐ後ろにページを足して移す。`),
+    free && n > 0 && h('p', { className: 'hint' }, '枚数を決めると、自分で決めた位置・大きさ・傾きは元に戻せない。')]);
+  if (!v || v === (free ? 'free' : p.grid)) return;
+  if (v === 'free') { setFree(p); await saveAlbums(); rebuild(); return toast('自由に動かして、大きさも変えられる'); }
+  const added = setGrid(A, at, v, aspectOf, uid); await saveAlbums(); rebuild();
+  if (added) toast(`入りきらない${n - v}枚は、後ろに足した${added}ページに移した`, 4500);
 }
 async function paperSheet() {
   const v = await sheet('ページの紙', close => [

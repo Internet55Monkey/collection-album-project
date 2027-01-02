@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { autoPlace, newPage } from './layout.js';
+import { autoPlace, newPage, refit, upgrade } from './layout.js';
 
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('');
 export const S = { items: new Map(), albums: [], lastBackup: null };
@@ -7,10 +7,12 @@ export const S = { items: new Map(), albums: [], lastBackup: null };
 export async function load() {
   const [items, albums, last, keys] = await Promise.all([db.allItems(), db.getKV('albums'), db.getKV('lastBackup'), db.imageKeys()]);
   S.items = new Map(items.sort((a, b) => a.created - b.created).map(i => [i.id, i]));
-  S.albums = albums || []; S.lastBackup = last || null;
+  S.albums = albums || []; for (const a of S.albums) for (const p of a.pages) upgrade(p, aspectOf);
+  S.lastBackup = last || null;
   const orphans = keys.filter(k => !S.items.has(k)); // 途中で終わった復元の残り
   if (orphans.length) await db.write(t => orphans.forEach(k => t.images.delete(k)));
 }
+export const aspectOf = id => S.items.get(id)?.aspect || 1;
 export const saveAlbums = () => db.write(t => t.kv.put(S.albums, 'albums'));
 
 const urls = new Map();
@@ -35,8 +37,11 @@ export async function addItem(packed, name, target) {
 }
 export async function recut(id, packed) {
   const { image, ...rest } = packed, old = S.items.get(id), item = { ...old, ...rest };
-  await db.write(t => { t.items.put(item); t.images.put({ id, ...image }); });
+  const albums = structuredClone(S.albums);
+  for (const a of albums) for (const p of a.pages) refit(p, id, item.aspect);
+  await db.write(t => { t.items.put(item); t.images.put({ id, ...image }); t.kv.put(albums, 'albums'); });
   S.items.set(id, item); dropThumb(id);
+  albums.forEach((a, i) => Object.assign(S.albums[i], a));
 }
 export async function editItem(id, patch) {
   const item = { ...S.items.get(id), ...patch };
