@@ -1,7 +1,8 @@
 import { $, h, show, sheet, confirmSheet, toast, fail } from './ui.js';
 import { S, uid, thumb, saveAlbums, addItem, aspectOf, editItem, deleteItem, recut, placedIds } from './state.js';
-import { PAGE_RATIO, GRIDS, autoPlace, newPage, isFree, slots, slotAt, swapTo, setFree, setGrid } from './layout.js';
-import { compose, sticker, free } from './image.js';
+import { PAGE_RATIO, GRIDS, autoPlace, newPage, isFree, slots, slotAt, moveTo, setFree, setGrid } from './layout.js';
+import { compose, sticker, free, withEffect } from './image.js';
+import { EFFECTS } from './effects.js';
 import { cutPhotos, cutAgain } from './cut.js';
 import { getImage } from './db.js';
 import { pickPhotos, goHome } from './app.js';
@@ -37,7 +38,7 @@ function makePage(i) {
   const p = A.pages[i], e = h('div', { className: 'page', 'data-paper': p.paper });
   if (editing && !isFree(p)) e.append(...slots(p.grid).map(s => h('div', { className: 'slot', style: { left: (s.x - s.cw / 2) * 100 + '%', top: (s.y - s.ch / 2) * 100 + '%', width: s.cw * 100 + '%', height: s.ch * 100 + '%' } })));
   else if (!p.places.length) e.append(h('div', { className: 'emptypage' }, '「写真を追加」で、ここに並んでいく'));
-  for (const pl of p.places) if (S.items.has(pl.item)) e.append(makePlace(pl));
+  for (const pl of p.places) if (S.items.has(pl.item) && pl.id !== lifted?.id) e.append(makePlace(pl));
   return e;
 }
 function makePlace(pl) {
@@ -74,14 +75,14 @@ function turning(dir, t) { // dir 1=次へ -1=前へ
   top.style.visibility = ''; if (under) { under.style.visibility = ''; under.style.setProperty('--shade', (1 - t) * .35); }
   pose(top, t); t0 = t;
 }
-function finish(dir, go) {
+function finish(dir, go, after) {
   const from = t0, to = (dir > 0) === go ? 1 : 0, ms = calm.matches ? 1 : 120 + 300 * Math.abs(to - from), s = performance.now();
   busy = true;
   const step = now => {
     const k = Math.min(1, Math.max(0, (now - s) / ms)), ez = 1 - (1 - k) ** 2;
     turning(dir, from + (to - from) * ez);
     if (k < 1) return requestAnimationFrame(step);
-    busy = false; if (go) { at += dir; remember(); } settle();
+    busy = false; if (go) { at += dir; if (!after) remember(); } settle(); after?.();
   };
   requestAnimationFrame(step);
 }
@@ -132,18 +133,18 @@ stage.addEventListener('pointermove', e => {
     else pose(els.get(at), drag.dir > 0 ? amt : -amt * .3);
     return;
   }
-  const p = place(sel); if (!p) return;
+  const p = drag.el ? null : place(sel); if (!p && !drag.el) return; // 運んでいる間は、別のページが開いていることがある
   if (!drag.moved && drag.kind !== 'pinch' && drag.kind !== 'grip' && Math.hypot(dx, dy) < 6) return; // 押しただけなら動かさない
   drag.moved = true;
-  if (drag.kind === 'swap') {
-    const x = clamp(drag.o.x + dx / W, 0, 1), y = clamp(drag.o.y + dy / (W * PAGE_RATIO), 0, 1), el = elOf(sel);
-    pos(el, { ...drag.o, x, y }); el.classList.add('held'); drag.to = slotAt(A.pages[at], x, y);
-    els.get(at).querySelectorAll('.slot').forEach((s, i) => s.classList.toggle('into', i === drag.to));
+  if (drag.kind === 'swap' || drag.kind === 'move') {
+    if (!drag.el) lift();
+    const x = clamp(drag.o.x + dx / W, 0, 1), y = clamp(drag.o.y + dy / (W * PAGE_RATIO), 0, 1);
+    Object.assign(drag, { nx: x, ny: y, cx: e.clientX }); pos(drag.el, { ...drag.o, x, y });
+    if (!busy) { slotHint(drag); edgeWatch(drag); }
     return;
   }
   const turn = (a, scale) => { let r = drag.o.r + a * 180 / Math.PI; r = ((r + 180) % 360 + 360) % 360 - 180; if (Math.abs(r) < 3) r = 0; p.r = r; p.w = clamp(drag.o.w * scale, .08, 1.6); };
-  if (drag.kind === 'move') { p.x = clamp(drag.o.x + dx / W, 0, 1); p.y = clamp(drag.o.y + dy / (W * PAGE_RATIO), 0, 1); }
-  else if (drag.kind === 'grip') turn(Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d);
+  if (drag.kind === 'grip') turn(Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d);
   else if (pts.size === 2) { const n = two(); turn(n.a - drag.s.a, n.d / drag.s.d); p.x = clamp(drag.o.x + (n.x - drag.s.x) / W, 0, 1); p.y = clamp(drag.o.y + (n.y - drag.s.y) / (W * PAGE_RATIO), 0, 1); }
   pos(elOf(sel), p);
 });
@@ -157,14 +158,56 @@ function end(e) {
     const fast = Math.abs(e.clientX - d.x) / Math.max(1, e.timeStamp - d.t) > .35 && d.amt > .06;
     return finish(d.dir, e.type === 'pointerup' && (d.amt > .33 || fast));
   }
-  if (d.kind === 'swap') {
-    if (!d.moved) return;
-    if (e.type === 'pointerup') { swapTo(A.pages[at], sel, d.to, aspectOf); saveAlbums().catch(fail); }
-    return redrawPage();
+  if (d.kind === 'swap' || d.kind === 'move') {
+    if (!d.el) return;
+    clearTimeout(d.timer); d.done = e.type === 'pointerup' ? 'drop' : 'cancel';
+    if (!busy) drop(d); // ページがめくれている最中なら、めくり終わってから置く
+    return;
   }
-  if (d.moved) { saveAlbums().catch(fail); if (d.kind !== 'move') resharp(); }
+  if (d.moved) { saveAlbums().catch(fail); resharp(); }
 }
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+// ---- 品を持ち上げて運ぶ(ページもまたげる) ----
+let lifted = null;
+function lift() {
+  const d = lifted = drag; d.id = sel; d.from = at; d.el = elOf(sel);
+  d.carry = h('div', { className: 'carry' }, d.el); stage.append(d.carry); $('editBar').inert = true;
+}
+function slotHint(d) {
+  const to = isFree(A.pages[at]) ? -1 : slotAt(A.pages[at], d.nx, d.ny);
+  els.get(at).querySelectorAll('.slot').forEach((s, i) => s.classList.toggle('into', i === to));
+}
+// 指がページの際にしばらくあれば、その向きのページへめくる
+function edgeOf(cx) {
+  const r = stage.getBoundingClientRect(), mid = r.left + r.width / 2, W = size();
+  return cx > mid + W / 2 - 30 ? 1 : cx < mid - W / 2 + 30 ? -1 : 0;
+}
+function edgeWatch(d) {
+  const dir = edgeOf(d.cx);
+  if (dir === d.edge) return;
+  d.edge = dir; waitEdge(d);
+}
+function waitEdge(d, ms = 650) {
+  clearTimeout(d.timer); d.cue?.remove(); d.cue = null;
+  const dir = d.edge; if (!dir) return;
+  // 最後のページの右へは、新しいページを1枚だけ足せる
+  const fresh = dir > 0 && !can(1); if (dir < 0 && !can(-1) || fresh && (d.made || !A.pages[at].places.some(p => p.id !== d.id))) return;
+  d.cue = h('div', { className: 'edge ' + (dir > 0 ? 'next' : 'prev') }, fresh ? '新しいページへ' : dir > 0 ? '次のページへ' : '前のページへ'); stage.append(d.cue);
+  d.timer = setTimeout(() => {
+    if (fresh) { A.pages.push(newPage(uid, A.pages[at])); d.made = true; settle(); }
+    d.cue?.remove(); d.cue = null;
+    t0 = dir > 0 ? 0 : 1; turning(dir, t0);
+    finish(dir, true, () => { if (d.done) return drop(d); slotHint(d); d.edge = edgeOf(d.cx); waitEdge(d, 1000); });
+  }, ms);
+}
+function drop(d) {
+  clearTimeout(d.timer); d.cue?.remove(); d.carry.querySelectorAll('canvas').forEach(free); d.carry.remove();
+  lifted = null; $('editBar').inert = false;
+  if (d.done === 'drop') moveTo(A, d.from, d.id, at, d.nx, d.ny, aspectOf); else at = d.from;
+  if (d.made && !A.pages.at(-1).places.length) { A.pages.pop(); at = Math.min(at, A.pages.length - 1); }
+  A.last = at; for (const i of [d.from, at]) if (els.has(i)) { clearEl(els.get(i)); els.delete(i); }
+  settle(); mark(); editBar(); saveAlbums().catch(fail);
+}
 function resharp() { const el = elOf(sel); sharp(el, place(sel), el.querySelector('canvas,img')); }
 function tap(id) { if (editing) return select(id); const list = A.pages.flatMap(p => p.places.map(x => x.item)); openDetail(place(id).item, list, back); }
 function back() { if (!S.albums.includes(A)) return goHome(); at = Math.min(at, A.pages.length - 1); show('album'); rebuild(); if (editing) mark(); }
@@ -175,7 +218,7 @@ function setEdit(on) {
   $('albumEdit').textContent = on ? '完了' : '編集'; $('albumBack').hidden = on; $('viewBar').hidden = on; $('editBar').hidden = !on; $('albumTitle').style.textAlign = on ? 'left' : '';
   if (on) editBar();
 }
-$('albumEdit').onclick = () => { if (busy) return; setEdit(!editing); rebuild(); };
+$('albumEdit').onclick = () => { if (busy || lifted) return; setEdit(!editing); rebuild(); };
 $('albumBack').onclick = () => { if (!busy) goHome(); };
 function select(id) { sel = id; mark(); editBar(); }
 function mark() {
@@ -285,14 +328,45 @@ async function drawDetail() {
     box.querySelectorAll('canvas').forEach(free); box.replaceChildren(c);
   } catch (e) { fail(e); }
 }
-const step = d => { const n = D.i + d; if (n < 0 || n >= D.list.length) return; D.i = n; drawDetail(); };
+const step = d => { if (fx) return; const n = D.i + d; if (n < 0 || n >= D.list.length) return; D.i = n; drawDetail(); };
 let dx0 = null;
 $('detailStage').addEventListener('pointerdown', e => { dx0 = e.clientX; $('detailStage').setPointerCapture(e.pointerId); });
 $('detailStage').addEventListener('pointerup', e => { if (dx0 === null) return; const d = e.clientX - dx0; dx0 = null; if (Math.abs(d) > 40) step(d < 0 ? 1 : -1); });
 $('detailStage').addEventListener('pointercancel', () => dx0 = null);
-addEventListener('keydown', e => { if ($('detail').hidden || $('sheet').open) return; if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === 'Escape') $('detailBack').click(); });
+addEventListener('keydown', e => { if ($('detail').hidden || $('sheet').open) return; if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); if (e.key === 'Escape') $(fx ? 'fxCancel' : 'detailBack').click(); });
 function closeDetail() { const b = D.onBack; D = null; $('detailStage').querySelectorAll('canvas').forEach(free); $('detailStage').replaceChildren(); b(); }
 $('detailBack').onclick = closeDetail;
+
+// ---- 加工 ----
+let fx = null;
+function fxMode(on) { $('fxBar').hidden = !on; $('detailText').hidden = on; for (const b of ['detailBack', 'detailFx', 'detailMore']) $(b).style.visibility = on ? 'hidden' : ''; $('fxBusy').textContent = ''; }
+$('detailFx').onclick = async () => {
+  const id = D.list[D.i];
+  try {
+    const image = await getImage(id); if (!image) throw new Error('画像が見つからない');
+    fx = { id, image, made: new Map(), now: undefined }; fxMode(true); await pickFx(S.items.get(id).effect || null);
+  } catch (e) { fx = null; fxMode(false); fail(e); }
+};
+async function pickFx(name) {
+  const f = fx; if (f.now === name) return;
+  const prev = f.now; f.now = name; $('fxSave').disabled = true;
+  const paint = () => $('fxChoice').replaceChildren(...[[null, '元の写真'], ...Object.entries(EFFECTS)].map(([k, t]) => h('button', { 'aria-pressed': f.now === k, onclick: () => pickFx(k) }, t)));
+  paint();
+  try {
+    if (!f.made.has(name)) { $('fxBusy').textContent = name ? '加工している…' : ''; f.made.set(name, withEffect(f.image, name)); }
+    const p = await f.made.get(name), c = await compose(p.image);
+    if (fx !== f || f.now !== name) return free(c);
+    const box = $('detailStage'); box.querySelectorAll('canvas').forEach(free); box.replaceChildren(c);
+    $('fxBusy').textContent = ''; $('fxSave').disabled = false;
+  } catch (e) { f.made.delete(name); if (fx === f && f.now === name) { $('fxBusy').textContent = ''; f.now = prev; paint(); $('fxSave').disabled = prev === undefined; } fail(e); }
+}
+const endFx = () => { fx = null; fxMode(false); return drawDetail(); };
+$('fxCancel').onclick = endFx;
+$('fxSave').onclick = async () => {
+  const f = fx; $('fxSave').disabled = true;
+  try { await recut(f.id, await f.made.get(f.now)); await endFx(); toast(f.now ? `${EFFECTS[f.now]}にした。元の写真にはいつでも戻せる` : '元の写真に戻した'); }
+  catch (e) { $('fxSave').disabled = false; fail(e); }
+};
 $('detailMore').onclick = async () => {
   const id = D.list[D.i], it = S.items.get(id);
   try {
@@ -303,7 +377,7 @@ $('detailMore').onclick = async () => {
         h('button', { onclick: () => close('cut') }, '切り抜きを直す'), h('button', { className: 'danger', onclick: () => close('del') }, 'この品を消す')];
     });
     if (!v) return;
-    if (v === 'cut') { const p = await cutAgain(await getImage(id)); if (p) await recut(id, p); show('detail'); }
+    if (v === 'cut') { const p = await cutAgain(await getImage(id)); if (p) { if (it.effect) toast('加工し直している…'); await recut(id, it.effect ? await withEffect(p.image, it.effect) : p); } show('detail'); }
     else if (v === 'del') {
       if (!await confirmSheet('この品を消す？', '画像ごと消えて、元に戻せない。', '消す')) return;
       await deleteItem(id); D.list.splice(D.i, 1); D.i = Math.min(D.i, D.list.length - 1);

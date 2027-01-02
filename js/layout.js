@@ -77,6 +77,26 @@ export function swapTo(page, id, slot, aspectOf) {
   if (other) put(page, other, from, aspectOf(other.item));
 }
 
+// 品を from ページから to ページの (x, y) へ動かす(同じページでもよい)。
+// 枚数を決めたページで品のあるマスに落としたら、その品と入れ替える。
+export function moveTo(album, from, id, to, x, y, aspectOf) {
+  const src = album.pages[from], dst = album.pages[to], p = src.places.find(q => q.id === id);
+  if (src === dst) { if (isFree(src)) Object.assign(p, { x, y }); else swapTo(src, id, slotAt(src, x, y), aspectOf); return; }
+  const old = { x: p.x, y: p.y, w: p.w }, oldSlot = slotAt(src, p.x, p.y);
+  src.places = src.places.filter(q => q !== p);
+  if (isFree(dst)) Object.assign(p, { x, y });
+  else {
+    const slot = slotAt(dst, x, y), other = dst.places.find(q => slotAt(dst, q.x, q.y) === slot);
+    put(dst, p, slot, aspectOf(p.item));
+    if (other) {
+      dst.places = dst.places.filter(q => q !== other);
+      if (isFree(src)) Object.assign(other, old, { r: 0 }); else put(src, other, oldSlot, aspectOf(other.item));
+      src.places.push(other);
+    }
+  }
+  dst.places.push(p);
+}
+
 export function setFree(page) { page.mode = 'free'; }
 
 // 決めた枚数の貼り方にする。入りきらない品は消さず、すぐ後ろに同じ設定のページを足して順番どおり移す。足したページ数を返す。
