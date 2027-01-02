@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { applyEffect, EFFECTS } from '../js/effects.js';
 import { ZipWriter, ZipReader } from '../js/zip.js';
-import { autoPlace, newPage, slots, setGrid, setFree, swapTo, slotAt, upgrade, fitWidth } from '../js/layout.js';
+import { autoPlace, newPage, slots, setGrid, setFree, swapTo, moveTo, slotAt, upgrade, fitWidth } from '../js/layout.js';
 
 let n = 0; const id = () => 'i' + n++;
 const album = () => ({ pages: [newPage(id)] });
@@ -53,6 +54,25 @@ test('入れ替え: 品がある所へは交換、空いた所へは移動', () 
   const a = filled(3), p = a.pages[0], at = i => slotAt(p, p.places[i].x, p.places[i].y);
   swapTo(p, p.places[0].id, 2, one); assert.deepEqual([at(0), at(1), at(2)], [2, 1, 0]);
   swapTo(p, p.places[0].id, 3, one); assert.deepEqual([at(0), at(1), at(2)], [3, 1, 0]);
+});
+test('ページまたぎ: 空いた所へは移り、品がある所では入れ替わり、数は減らない', () => {
+  const a = filled(5), [p, q] = a.pages, s = slots(4);
+  moveTo(a, 0, p.places[0].id, 1, s[0].x, s[0].y, one); // p0 と p4 が入れ替わる
+  assert.deepEqual(items(a), [['p1', 'p2', 'p3', 'p4'], ['p0']]); assert.equal(slotAt(p, p.places[3].x, p.places[3].y), 0);
+  moveTo(a, 0, p.places[0].id, 1, s[3].x, s[3].y, one);
+  assert.deepEqual(items(a), [['p2', 'p3', 'p4'], ['p0', 'p1']]);
+  setFree(q); moveTo(a, 0, p.places[0].id, 1, .9, .1, one);
+  assert.deepEqual([q.places[2].item, q.places[2].x, q.places[2].y], ['p2', .9, .1]);
+  const old = { ...q.places[2] }; moveTo(a, 1, old.id, 0, s[0].x, s[0].y, one); // 自由なページから、品のあるマスへ
+  assert.equal(items(a).flat().length, 5); const back = q.places.find(x => x.item === 'p4'); assert.deepEqual([back.x, back.y], [.9, .1]);
+});
+test('加工: 大きさが変わらず、切り抜きの外の色が混ざらない', () => {
+  const w = 60, h = 40, px = new Uint8ClampedArray(w * h * 4), al = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { const on = i % w < 30; al[i] = on ? 255 : 0; px.set(on ? [200, 40, 40, 255] : [0, 255, 0, 255], i * 4); }
+  for (const e of Object.keys(EFFECTS)) {
+    const o = applyEffect(e, px, w, h, al); assert.equal(o.length, px.length);
+    for (let i = 0; i < w * h; i++) if (al[i]) assert.ok(o[i * 4] > o[i * 4 + 1] * 2, `${e} ${i % w}: ${o.slice(i * 4, i * 4 + 3)}`);
+  }
 });
 test('前の版のページ: 置き方を変えずに設定だけつく', () => {
   const a = filled(3), b = filled(3); b.pages[0].places[1].r = 12;

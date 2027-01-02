@@ -66,14 +66,41 @@ export async function pack(photo, mask) {
     mb = await (await toBlob(mc, 'image/png')).arrayBuffer(); free(mc);
   }
   free(c);
-  const image = { color, mask: mb, box: { x: box.x - x, y: box.y - y, w: box.w, h: box.h } };
-  const full = await compose(image), k = Math.min(1, THUMB / Math.max(full.width, full.height));
+  return finish({ color, mask: mb, box: { x: box.x - x, y: box.y - y, w: box.w, h: box.h } });
+}
+// 一覧用の小さい画像と、容量・縦横比を求める
+async function finish(image) {
+  const { box } = image, full = await compose(image), k = Math.min(1, THUMB / Math.max(full.width, full.height));
   const t = canvas(full.width * k, full.height * k), tg = t.getContext('2d');
   tg.imageSmoothingQuality = 'high'; tg.drawImage(full, 0, 0, t.width, t.height);
   const thumb = await (await toBlob(t, 'image/png')).arrayBuffer();
   const aspect = (box.w + 2 * padOf(box)) / (box.h + 2 * padOf(box));
   free(full); free(t);
-  return { image, thumb, aspect, bytes: color.byteLength + (mb?.byteLength || 0) + thumb.byteLength };
+  return { image, thumb, aspect, bytes: image.color.byteLength + (image.mask?.byteLength || 0) + (image.art?.byteLength || 0) + thumb.byteLength };
+}
+
+// 加工する。元の写真(color)はそのまま残し、加工した絵(art)を別に持つ。name が null なら元の写真に戻す。
+export async function withEffect({ art, ...image }, name) {
+  if (name) {
+    const c = await blobToCanvas(new Blob([image.color], { type: 'image/jpeg' })), { width: w, height: h } = c, g = c.getContext('2d');
+    let alpha = null;
+    if (image.mask) {
+      const m = await blobToCanvas(new Blob([image.mask], { type: 'image/png' })), d = m.getContext('2d').getImageData(0, 0, w, h).data;
+      alpha = new Uint8Array(w * h); for (let i = 0; i < alpha.length; i++) alpha[i] = d[i * 4 + 3];
+      free(m);
+    }
+    const rgba = g.getImageData(0, 0, w, h).data, worker = new Worker(new URL('./effect.worker.js', import.meta.url), { type: 'module' });
+    try {
+      const out = await new Promise((ok, ng) => {
+        worker.onmessage = ({ data }) => data.error ? ng(new Error(data.error)) : ok(data.out);
+        worker.onerror = () => ng(new Error('加工できなかった'));
+        worker.postMessage({ name, rgba, w, h, alpha }, [rgba.buffer]);
+      });
+      g.putImageData(new ImageData(out, w, h), 0, 0);
+    } finally { worker.terminate(); }
+    image.art = await (await toBlob(c, 'image/jpeg', 0.86)).arrayBuffer(); free(c);
+  }
+  return { ...await finish(image), effect: name };
 }
 const padOf = b => Math.max(b.w, b.h) * PAD;
 
@@ -87,7 +114,7 @@ export async function compose(image, max = Infinity) {
     const s = await blobToCanvas(new Blob([buf], { type }));
     g.drawImage(s, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height); free(s);
   };
-  await put(image.color, 'image/jpeg');
+  await put(image.art || image.color, 'image/jpeg');
   if (image.mask) { g.globalCompositeOperation = 'destination-in'; await put(image.mask, 'image/png'); }
   return c;
 }

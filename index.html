@@ -53,9 +53,11 @@
 </main>
 
 <main id="detail" class="view dark" hidden>
-  <header class="top"><button id="detailBack" class="quiet">閉じる</button><span id="detailNo"></span><button id="detailMore" class="quiet">直す</button></header>
+  <header class="top"><button id="detailBack" class="quiet">閉じる</button><span id="detailNo"></span><span><button id="detailFx" class="quiet">加工</button><button id="detailMore" class="quiet">直す</button></span></header>
   <div id="detailStage" class="detailstage"></div>
-  <footer class="detailtext"><h2 id="detailName"></h2><p id="detailMemo"></p></footer>
+  <p id="fxBusy" role="status"></p>
+  <footer id="fxBar" class="cutbar" hidden><div id="fxChoice" class="seg" role="group" aria-label="加工の種類"></div><div class="row"><button id="fxCancel" class="quiet">やめる</button><button id="fxSave" class="main">保存</button></div></footer>
+  <footer id="detailText" class="detailtext"><h2 id="detailName"></h2><p id="detailMemo"></p></footer>
 </main>
 
 <dialog id="sheet"></dialog>

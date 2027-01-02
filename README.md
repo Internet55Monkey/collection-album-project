@@ -16,6 +16,7 @@
 | `js/app.js` | 本棚、全部の品、控えの画面 |
 | `js/album.js` | アルバムをめくる・編集する・一点を眺める |
 | `js/cut.js`, `js/segment.worker.js` | 切り抜き |
+| `js/effects.js`, `js/effect.worker.js` | 写真の加工(イラスト調・油絵調)。元の写真は残す |
 | `js/image.js` | 縮小、保存用データ作り、白フチ |
 | `js/state.js`, `js/db.js` | iPhone内への保存(IndexedDB) |
 | `js/backup.js`, `js/zip.js` | 控えの書き出しと復元 |
